@@ -4,6 +4,9 @@ import android.util.Log;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -382,5 +385,99 @@ public class UrlConverterUnitTest {
         String newContent = urlConverter.getHtmlContentConverted(htmlContent);
         System.out.println("output: "+newContent);
         assert(newContent.contains("<a href=\"file:///cache/dir//notes/test.pdf\" />"));
+    }
+
+    private static final String NICEURL_SERVER = "https://www.mywiki.com/wiki/lib/exe/xmlrpc.php";
+
+    private static String convertWithServer(String serverUrl, String htmlContent){
+        UrlConverter urlConverter = new UrlConverter("/cache/dir/", "default_css.css", serverUrl);
+        return urlConverter.getHtmlContentConverted(htmlContent);
+    }
+
+    /**
+     * Links as rendered by DokuWiki with userewrite=1 (.htaccess) and useslash=1
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_htaccess_useslash(){
+        String newContent = convertWithServer(NICEURL_SERVER,
+                "<a href=\"/wiki/topic/home\" class=\"wikilink1\">home</a>"
+                + "<a href=\"/wiki/topic/sub/page#sec\" class=\"wikilink1\">anchor</a>"
+                + "<a href=\"/wiki/topic/home?do=edit\" class=\"wikilink1\">edit</a>"
+                + "<a href=\"/wiki/other\" class=\"wikilink2\">other</a>");
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:sub:page#sec\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home&amp;do=edit\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "other\""));
+    }
+
+    /**
+     * Links as rendered by DokuWiki with userewrite=1 (.htaccess) and useslash=0
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_htaccess(){
+        String newContent = convertWithServer(NICEURL_SERVER,
+                "<a href=\"/wiki/topic:home\">home</a><a href=\"/wiki/topic:home#sec\">anchor</a>");
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home#sec\""));
+    }
+
+    /**
+     * Links as rendered by DokuWiki with userewrite=2 (doku.php/) and useslash=1
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_dokuphp_useslash(){
+        String newContent = convertWithServer(NICEURL_SERVER,
+                "<a href=\"/wiki/doku.php/topic/home\">home</a><a href=\"/wiki/doku.php/topic/home?do=edit\">edit</a>");
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home&amp;do=edit\""));
+    }
+
+    /**
+     * Links as rendered by DokuWiki without url rewriting
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_noRewrite(){
+        String newContent = convertWithServer(NICEURL_SERVER,
+                "<a href=\"/wiki/doku.php?id=topic:home\">home</a><a href=\"/wiki/doku.php?id=topic:home&amp;do=edit\">edit</a>");
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home&amp;do=edit\""));
+    }
+
+    /**
+     * Wiki at the domain's root, with absolute links (canonical option) and useslash=1
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_rootAndCanonical(){
+        String newContent = convertWithServer("https://wiki.xyz.com/lib/exe/xmlrpc.php",
+                "<a href=\"/topic/home\">home</a><a href=\"https://wiki.xyz.com/topic/other\">other</a>"
+                + "<a href=\"https://example.com/topic/ext\">ext</a>");
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:home\""));
+        assertTrue(newContent.contains("href=\"" + UrlConverter.WIKILINKURL + "topic:other\""));
+        assertTrue(newContent.contains("href=\"https://example.com/topic/ext\""));
+    }
+
+    /**
+     * Images and media links with userewrite=1 and useslash=1
+     */
+    @Test
+    public void UrlConverter_htmlConversion_niceurl_media_useslash(){
+        UrlConverter urlConverter = new UrlConverter("/cache/dir/", "default_css.css", NICEURL_SERVER);
+        String newContent = urlConverter.getHtmlContentConverted(
+                "<img src=\"/wiki/_media/topic/img.png?w=200&amp;tok=02b928\" class=\"media\" />"
+                + "<a href=\"/wiki/_media/topic/doc.pdf\" class=\"media mediafile\">pdf</a>");
+        assertTrue(newContent.contains("src=\"/cache/dir//topic/img.png_200_\""));
+        assertTrue(newContent.contains("href=\"file:///cache/dir//topic/doc.pdf\""));
+        assertEquals(1, urlConverter._imageList.size());
+        assertEquals("topic:img.png", urlConverter._imageList.get(0).id);
+        assertEquals("topic/img.png", urlConverter._imageList.get(0).imageFilePath);
+    }
+
+    /**
+     * Page name of an internal link with parameters
+     */
+    @Test
+    public void UrlConverter_getPageName_withParameters(){
+        assertEquals("topic:home", UrlConverter.getPageName(UrlConverter.WIKILINKURL + "topic:home&do=edit"));
+        assertEquals("topic:home", UrlConverter.getPageName(UrlConverter.WIKILINKURL + "topic:home#sec"));
     }
 }

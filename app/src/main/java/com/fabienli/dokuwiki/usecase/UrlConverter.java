@@ -3,6 +3,8 @@ package com.fabienli.dokuwiki.usecase;
 import android.os.Build;
 import android.util.Log;
 
+import com.fabienli.dokuwiki.tools.WikiUtils;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -38,12 +40,26 @@ public class UrlConverter {
     public List<ImageRefData> _imageList;
     public List<String> _staticImageList;
     protected String _cssFile;
+    // wiki's root, e.g. "/wiki/" and "https://host"; null when the server url is unknown
+    protected String _wikiBasePath = null;
+    protected String _wikiHost = null;
 
     public UrlConverter(String cacheDir, String cssFile){
         _cacheDir = cacheDir;
         _imageList = new ArrayList<>();
         _staticImageList = new ArrayList<>();
         _cssFile = cssFile;
+    }
+
+    public UrlConverter(String cacheDir, String cssFile, String serverUrl){
+        this(cacheDir, cssFile);
+        if(serverUrl != null && serverUrl.trim().length() > 0) {
+            Matcher m = Pattern.compile("^https?://([^/]+)(/.*)$").matcher(WikiUtils.convertBaseUrlToRootUrl(serverUrl.trim()));
+            if (m.find()) {
+                _wikiHost = m.group(1);
+                _wikiBasePath = m.group(2);
+            }
+        }
     }
 
     public static boolean isPluginActionOnline(String url) {
@@ -151,6 +167,8 @@ public class UrlConverter {
                     }
                 }
             }
+            // with the "useslash" option, namespaces are separated by '/' instead of ':'
+            imageData.id = imageData.id.replace("/", ":");
             Log.d(TAG, "Found image nice url: "+imageData.toString());
             String replacementString = m.group().replace("?","\\?");
             if(imageData.id.startsWith("http%3A%2F%2F") || imageData.id.startsWith("https%3A%2F%2F"))
@@ -224,6 +242,7 @@ public class UrlConverter {
             _staticImageList.add("lib/plugins/" + m.group(2));
         }
 
+        html = convertPageLinksFromWikiBase(html);
         html = html.replaceAll(WIKILINKPATTERN, "href=\""+WIKILINKURL);
         html = html.replaceAll(WIKILINKPATTERN_NICEURL, "href=\""+WIKILINKURL);
 
@@ -231,6 +250,55 @@ public class UrlConverter {
         return html;
     }
 
+
+    /**
+     * Convert the links to pages located under the wiki's root, whatever the "userewrite" and
+     * "useslash" options are: doku.php?id=ns:page, doku.php/ns/page, ns:page or ns/page
+     */
+    protected String convertPageLinksFromWikiBase(String html){
+        if(_wikiBasePath == null)
+            return html;
+        Pattern linkPattern = Pattern.compile("href=\"(?:https?://" + Pattern.quote(_wikiHost) + ")?" + Pattern.quote(_wikiBasePath) + "([^\"]*)\"");
+        Matcher m = linkPattern.matcher(html);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String pageLink = getPageLinkFromWikiPath(m.group(1));
+            String replacement = pageLink == null ? m.group() : "href=\"" + WIKILINKURL + pageLink + "\"";
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * @param path link relative to the wiki's root
+     * @return the page id followed by the link's parameters/anchor, or null if not a page link
+     */
+    protected static String getPageLinkFromWikiPath(String path){
+        if(path.startsWith("doku.php?id=")) {
+            path = path.substring("doku.php?id=".length());
+            int end = indexOfAny(path, "&#");
+            return end == 0 ? null : path;
+        }
+        if(path.startsWith("doku.php/"))
+            path = path.substring("doku.php/".length());
+        if(path.isEmpty() || path.matches("^(lib/|_media/|_detail/|_export/|[^/:?#]+\\.php|[?#]).*"))
+            return null;
+        int end = indexOfAny(path, "?#");
+        String id = path.substring(0, end).replace("/", ":");
+        String suffix = path.substring(end);
+        if(suffix.startsWith("?"))
+            suffix = "&amp;" + suffix.substring(1);
+        return id + suffix;
+    }
+
+    private static int indexOfAny(String s, String chars){
+        for(int i = 0; i < s.length(); i++){
+            if(chars.indexOf(s.charAt(i)) >= 0)
+                return i;
+        }
+        return s.length();
+    }
 
     public static String getLocalFileName(String localPath, int width, int height){
         if(width == 0 && height == 0)
@@ -246,9 +314,7 @@ public class UrlConverter {
         String result = "";
         if(isInternalPageLink(url)) {
             result = url.replace(WIKILINKURL, "");
-            if (result.contains("#")){
-                result = result.substring(0, result.indexOf("#"));
-            }
+            result = result.substring(0, indexOfAny(result, "#&"));
         }
         else if(isCreatePageLink(url)) {
             result = url.replace(WIKICREATEURL, "");

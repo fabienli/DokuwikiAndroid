@@ -361,7 +361,7 @@ public class WikiCacheUiOrchestrator {
             _webView.getSettings().setAllowFileAccess(true);
             SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(context);
             String cssStyle = settings.getString("css_style", UrlConverter.DEFAULT_CSS_FILE);
-            UrlConverter urlConverter = new UrlConverter(context.getCacheDir().getAbsolutePath(), cssStyle);
+            UrlConverter urlConverter = new UrlConverter(context.getCacheDir().getAbsolutePath(), cssStyle, settings.getString("serverurl", ""));
             String html = urlConverter.getHtmlContentConverted(iPageData);
             for(UrlConverter.ImageRefData img : urlConverter._imageList){
                 ensureMediaIsDownloaded(img.id, img.imageFilePath, img.width, img.height);
