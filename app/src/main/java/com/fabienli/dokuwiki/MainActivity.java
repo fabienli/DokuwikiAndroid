@@ -25,10 +25,10 @@ import android.preference.PreferenceManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
-import android.view.KeyEvent;
 import android.view.View;
 import com.google.android.material.navigation.NavigationView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.FileProvider;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
@@ -62,6 +62,7 @@ public class MainActivity extends AppCompatActivity
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         context = this;
+        registerBackHandler();
         // check debug settings to displaye the menu with debug or not
         SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(context);
         boolean debugPanel = settings.getBoolean("debugpanel", true);
@@ -200,36 +201,27 @@ public class MainActivity extends AppCompatActivity
         updateNavigationHeader();
     }
 
-    @Override
-    public void onBackPressed() {
-        Log.d("MainActivity", "onBackPressed");
-        DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
-        if (drawer.isDrawerOpen(GravityCompat.START)) {
-            drawer.closeDrawer(GravityCompat.START);
-        //} else if(_webView.canGoBack()) {
-        //    _webView.goBack();
-        } else {
-            // make sure we don't have pending request ongoing:
-            PoolAsyncTask.cleanPendingTasks();
-            Boolean hadAPageBack = WikiCacheUiOrchestrator.instance(this).backHistory(_webView);
-            if(!hadAPageBack)
-                super.onBackPressed();
-        }
-    }
-
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        // Check if the key event was the Back button and if there's history
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            onBackPressed();
-            return true;
-        }
-        /*if ((keyCode == KeyEvent.KEYCODE_BACK) && _webView.canGoBack()) {
-            _webView.goBack();
-            return true;
-        }*/
-        // If it wasn't the Back key or there's no web page history, bubble up to the default
-        // system behavior (probably exit the activity)
-        return super.onKeyDown(keyCode, event);
+    private void registerBackHandler() {
+        // Since targetSdk 36, onBackPressed() and KEYCODE_BACK are no longer delivered on Android 16+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                Log.d("MainActivity", "handleOnBackPressed");
+                DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+                if (drawer.isDrawerOpen(GravityCompat.START)) {
+                    drawer.closeDrawer(GravityCompat.START);
+                    return;
+                }
+                // make sure we don't have pending request ongoing:
+                PoolAsyncTask.cleanPendingTasks();
+                Boolean hadAPageBack = WikiCacheUiOrchestrator.instance(MainActivity.this).backHistory(_webView);
+                if (!hadAPageBack) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
     }
 
     @Override
