@@ -304,6 +304,10 @@ public class UrlConverter {
             if (result.contains("?")){
                 result = result.substring(0, result.indexOf("?"));
             }
+            // nor '&': drop the parameters of links like "doku.php?id=ns:page&do=edit"
+            if (result.contains("&")){
+                result = result.substring(0, result.indexOf("&"));
+            }
         }
         else if(isCreatePageLink(url)) {
             result = url.replace(WIKICREATEURL, "");
