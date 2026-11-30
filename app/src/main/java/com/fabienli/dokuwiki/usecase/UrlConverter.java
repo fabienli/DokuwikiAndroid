@@ -282,9 +282,11 @@ public class UrlConverter {
         }
         if(path.startsWith("doku.php/"))
             path = path.substring("doku.php/".length());
-        if(path.isEmpty() || path.matches("^(lib/|_media/|_detail/|_export/|[^/:?#]+\\.php|[?#]).*"))
-            return null;
         int end = indexOfAny(path, "?#");
+        String firstSegment = path.substring(0, indexOfAny(path, "/:?#"));
+        if(end == 0 || firstSegment.endsWith(".php") || path.startsWith("lib/")
+                || path.startsWith("_media/") || path.startsWith("_detail/") || path.startsWith("_export/"))
+            return null;
         String id = path.substring(0, end).replace("/", ":");
         String suffix = path.substring(end);
         if(suffix.startsWith("?"))
