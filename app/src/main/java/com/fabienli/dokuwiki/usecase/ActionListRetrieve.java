@@ -12,6 +12,14 @@ public class ActionListRetrieve extends PoolAsyncTask {
     PageHtmlRetrieveCallback _pageHtmlRetrieveCallback = null;
     String _pageContent = "";
 
+    private static final String[][] LEVELS = {
+            {SyncAction.LEVEL_UPLOAD_FILES, "Upload pages edited in the app"},
+            {SyncAction.LEVEL_UPLOAD_MEDIAS, "Upload or delete media changed in the app"},
+            {SyncAction.LEVEL_GET_FILES, "Download new or updated pages"},
+            {SyncAction.LEVEL_GET_MEDIAS, "Download media files"},
+            {SyncAction.LEVEL_GET_DYNAMICS, "Refresh pages with dynamic content (~~NOCACHE~~, indexmenu, catlist)"},
+    };
+
     public ActionListRetrieve(AppDatabase db) {
         _db = db;
     }
@@ -26,12 +34,13 @@ public class ActionListRetrieve extends PoolAsyncTask {
             counter[priority]++;
         }
         itemsList += "\n</ul>";
-        String htmlPage = "<table>"+
-                "\n<tr><td>Prio 0: </td><td>"+counter[0]+"</td></tr>"+
-                "\n<tr><td>Prio 1: </td><td>"+counter[1]+"</td></tr>"+
-                "\n<tr><td>Prio 2: </td><td>"+counter[2]+"</td></tr>"+
-                "\n<tr><td>Prio 3: </td><td>"+counter[3]+"</td></tr>"+
-                "\n<tr><td>Prio 5: </td><td>"+counter[5]+"</td></tr>\n</table>\n"+itemsList;
+        String htmlPage = "<p>Pending actions are run by priority, lowest first.</p>"+
+                "\n<table class=\"inline\">"+
+                "\n<tr><th>Prio</th><th>Action</th><th>Pending</th></tr>";
+        for (String[] level : LEVELS) {
+            htmlPage += "\n<tr><td>" + level[0] + "</td><td>" + level[1] + "</td><td>" + counter[Integer.parseInt(level[0])] + "</td></tr>";
+        }
+        htmlPage += "\n</table>\n" + itemsList;
         return htmlPage;
     }
 
